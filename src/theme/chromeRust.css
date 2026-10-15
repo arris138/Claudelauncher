@@ -125,6 +125,7 @@
 .ide .barbtn:hover { color: var(--chrome-hi); border-color: var(--chrome-dim); }
 .ide .barbtn:hover .g { color: var(--rust-hi); }
 .ide .barbtn.square { width: 24px; padding: 0; }
+.ide .barbtn.muted .g { color: var(--rust-hi); }
 .ide .barbtn.primary {
   background: linear-gradient(180deg, var(--rust-hi), var(--rust-deep));
   border-color: var(--rust-deep); color: #1a0f08;
