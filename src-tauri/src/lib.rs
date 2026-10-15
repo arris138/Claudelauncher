@@ -930,19 +930,34 @@ if (-not $port) {
 }
 $sid = $env:CLAUDE_LAUNCHER_SESSION
 if (-not $port -or -not $sid) { return }
-# Main agent only, like launcher-chime.ps1: hook input carries agent_id only
-# inside a subagent, whose Stop/Notification would otherwise flag the session
-# complete or waiting while the main agent is still working.
+# Read the hook payload once (Claude Code pipes it as JSON on stdin) for two
+# checks:
+#   1. Main agent only, like launcher-chime.ps1: subagent hook input carries
+#      agent_id, whose Stop/Notification would otherwise flag the session
+#      complete or waiting while the main agent is still working.
+#   2. background_tasks: the agents/shells still running at this Stop. An empty
+#      array is the authoritative "I'm actually done" signal. The main turn
+#      fires Stop whenever it dispatches background work and yields, long before
+#      that work finishes, so a Stop with ANY task still listed is NOT a real
+#      completion. Count every running task (subagents AND the background shells
+#      a subagent leaves behind, e.g. its own `sleep 35` outlives its
+#      SubagentStop); the app holds the card on "working" until this is zero.
+$bgTasks = 0
 try {
   $raw = [Console]::In.ReadToEnd()
-  if ($raw -and (($raw | ConvertFrom-Json).agent_id)) { return }
+  if ($raw) {
+    $j = $raw | ConvertFrom-Json
+    if ($j.agent_id) { return }
+    $tasks = $j.background_tasks
+    if ($tasks) { $bgTasks = @($tasks | Where-Object { -not $_.status -or $_.status -eq 'running' }).Count }
+  }
 } catch { }
 # Disable the Expect: 100-continue handshake so the body is sent with the
 # headers in one shot — the app's tiny loopback listener answers immediately,
 # and waiting for a 100 Continue would otherwise drop the body.
 [System.Net.ServicePointManager]::Expect100Continue = $false
 try {
-  $body = @{ session = $sid; event = $Event } | ConvertTo-Json -Compress
+  $body = @{ session = $sid; event = $Event; bgTasks = $bgTasks } | ConvertTo-Json -Compress
   Invoke-RestMethod -Uri ("http://127.0.0.1:$port/event") -Method Post -TimeoutSec 1 -ContentType 'application/json' -Body $body | Out-Null
 } catch { }
 "#;

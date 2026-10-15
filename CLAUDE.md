@@ -2,6 +2,15 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Before starting work: sync with the remote
+
+This repo is worked on from more than one machine, so a local checkout can fall
+well behind. Before writing any code, run `git fetch` and confirm the local
+branch is not behind `origin`. If it is, reset or rebase onto the remote first,
+otherwise work lands on a stale base and cannot be pushed without a conflict. A
+case in point: a session once built a fix on a `2.5.2` checkout while the remote
+was already at `4.10.0`, and the whole change had to be re-applied.
+
 ## What This Is
 
 A Windows-only Tauri v2 desktop app for launching Claude Code CLI sessions in different project directories with configurable flags. Launches via Windows Terminal (`wt`) with automatic PowerShell (`pwsh`) fallback.
