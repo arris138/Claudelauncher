@@ -8,7 +8,10 @@ import {
   Download,
   Loader2,
   Sparkles,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
 import type { Project, GlobalSettings, SortConfig, UiMode } from "../../types";
 import {
   IDE_FONT_SIZE_DEFAULT,
@@ -121,6 +124,22 @@ export default function IdeView({
   const [showPicker, setShowPicker] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
   const [railCollapsed, setRailCollapsed] = useState(false);
+  const [muted, setMuted] = useState(false);
+
+  // The mute flag is a file the chime hook scripts read, so ask Rust rather
+  // than mirroring it in the settings store.
+  useEffect(() => {
+    invoke<boolean>("get_muted").then(setMuted).catch(() => {});
+  }, []);
+
+  function toggleMuted() {
+    const next = !muted;
+    setMuted(next);
+    invoke("set_muted", { muted: next }).catch((e) => {
+      console.warn("set_muted failed", e);
+      setMuted(!next);
+    });
+  }
 
   // Terminal font size is global (every session, every agent) and persisted, so
   // it survives a restart the way the renderer and GPU settings do. Clamped
@@ -301,6 +320,16 @@ export default function IdeView({
             PS
           </button>
           <span className="bar-sep" />
+          <button
+            className={`barbtn square${muted ? " muted" : ""}`}
+            onClick={toggleMuted}
+            aria-pressed={muted}
+            title={muted ? "Sounds muted. Click to unmute" : "Mute turn-complete and input chimes"}
+          >
+            <span className="g">
+              {muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+            </span>
+          </button>
           <button
             className="barbtn square"
             onClick={onOpenSettings}

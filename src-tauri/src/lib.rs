@@ -984,8 +984,10 @@ if ($type -ne 'agent-turn-complete') { return }
 # Audible cue, matching the Claude Stop-hook chime. Checks the Codex-local copy
 # first, then Claude's sounds dir so a user who installed chimes there already
 # gets one; silent if neither exists rather than erroring.
+$muted = Test-Path (Join-Path $env:USERPROFILE '.claude-launcher\muted')
 foreach ($w in @((Join-Path $PSScriptRoot 'computer-chirp.wav'),
                  (Join-Path $env:USERPROFILE '.claude\sounds\computer-chirp.wav'))) {
+  if ($muted) { break }
   if (Test-Path $w) { (New-Object Media.SoundPlayer $w).PlaySync(); break }
 }
 # Status relay. Only meaningful for sessions this app spawned; a Windows
@@ -1097,6 +1099,8 @@ try {
   $raw = [Console]::In.ReadToEnd()
   if ($raw -and (($raw | ConvertFrom-Json).agent_id)) { return }
 } catch { }
+# Launcher mute toggle: the app creates this flag file while muted.
+if (Test-Path (Join-Path $env:USERPROFILE '.claude-launcher\muted')) { return }
 $dir = Join-Path $env:USERPROFILE '.claude\sounds'
 if ($Kind -eq 'fast') {
   $wav = Join-Path $dir 'computer-chirp-fast.wav'
@@ -1159,7 +1163,16 @@ fn migrate_chime_hooks() -> Result<bool, String> {
     let Ok(original) = fs::read_to_string(&settings_path) else {
         return Ok(false);
     };
-    if !original.contains("computer-chirp.wav") || original.contains("launcher-chime.ps1") {
+    if original.contains("launcher-chime.ps1") {
+        // Hooks are current; refresh the script itself so older installs pick up
+        // changes such as the mute check. Returns false: settings.json is untouched.
+        let script = claude_dir.join("scripts").join("launcher-chime.ps1");
+        if fs::read_to_string(&script).map(|s| s != CHIME_TEMPLATE).unwrap_or(false) {
+            let _ = fs::write(&script, CHIME_TEMPLATE);
+        }
+        return Ok(false);
+    }
+    if !original.contains("computer-chirp.wav") {
         return Ok(false);
     }
     let mut root: serde_json::Value =
@@ -1237,6 +1250,37 @@ fn ensure_full_repaint_env() -> Result<bool, String> {
 /// touching the real HKCU hive.
 fn full_repaint_needs_write(current: Option<&str>) -> bool {
     matches!(current, None | Some(""))
+}
+
+/// Flag file the chime scripts check. Presence means muted. A file rather than a
+/// setting because the sounds are played by hook scripts that run outside the app.
+fn mute_flag_path() -> Result<PathBuf, String> {
+    let home = std::env::var_os("USERPROFILE")
+        .map(PathBuf::from)
+        .ok_or_else(|| "Could not resolve USERPROFILE".to_string())?;
+    Ok(home.join(".claude-launcher").join("muted"))
+}
+
+#[tauri::command]
+fn get_muted() -> bool {
+    mute_flag_path().map(|p| p.exists()).unwrap_or(false)
+}
+
+#[tauri::command]
+fn set_muted(muted: bool) -> Result<(), String> {
+    let p = mute_flag_path()?;
+    if muted {
+        if let Some(dir) = p.parent() {
+            fs::create_dir_all(dir).map_err(|e| format!("Failed to create {}: {}", dir.display(), e))?;
+        }
+        fs::write(&p, b"1").map_err(|e| format!("Failed to write mute flag: {}", e))
+    } else {
+        match fs::remove_file(&p) {
+            Ok(_) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(format!("Failed to clear mute flag: {}", e)),
+        }
+    }
 }
 
 /// The Windows build number, for xterm.js's `windowsPty` option. xterm keys its
@@ -2000,6 +2044,8 @@ pub fn run() {
             ide::git_status,
             ide::git_diff,
             get_os_build,
+            get_muted,
+            set_muted,
             secrets::set_project_secret,
             secrets::has_project_secret,
             secrets::delete_project_secret,
