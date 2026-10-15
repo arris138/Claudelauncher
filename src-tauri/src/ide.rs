@@ -393,6 +393,10 @@ pub fn start_ide_listener(app: tauri::AppHandle) -> u16 {
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(body.trim()) {
                 let session = v.get("session").and_then(|s| s.as_str()).unwrap_or("");
                 let event = v.get("event").and_then(|s| s.as_str()).unwrap_or("");
+                // Background tasks still running at this Stop (from the hook
+                // payload's `background_tasks`). > 0 means the main turn only
+                // yielded to background work — not a real completion.
+                let bg_tasks = v.get("bgTasks").and_then(|n| n.as_i64()).unwrap_or(0);
                 if session.is_empty() {
                     continue;
                 }
@@ -405,7 +409,15 @@ pub fn start_ide_listener(app: tauri::AppHandle) -> u16 {
                     continue;
                 }
                 let status = match event {
-                    "stop" => "complete",
+                    // A Stop is a real completion only when no background task
+                    // is still running; otherwise hold the card on "working".
+                    "stop" => {
+                        if bg_tasks > 0 {
+                            "working"
+                        } else {
+                            "complete"
+                        }
+                    }
                     "notification" => "waiting",
                     _ => continue,
                 };

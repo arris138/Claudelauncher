@@ -210,7 +210,13 @@ export function useSessions() {
                 ...s,
                 status,
                 lastActivityAt: Date.now(),
-                unseen: activeRef.current !== sessionId,
+                // Only "complete"/"waiting" are attention states worth a blink.
+                // The backend also emits "working" for a stop that yielded to a
+                // background task — that must not light the card up.
+                unseen:
+                  status === "complete" || status === "waiting"
+                    ? activeRef.current !== sessionId
+                    : s.unseen,
               }
             : s
         )
