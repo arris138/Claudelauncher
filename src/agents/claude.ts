@@ -42,16 +42,18 @@ export const claudeAgent: AgentDefinition = {
   // (superseded by Opus 5.5); existing projects pinned to it are migrated
   // to Opus 5.5 in useProjects. Sonnet 5 was removed the same way on
   // 2026-09-28 in favor of Sonnet 5.5. Haiku 4.5 was replaced by Haiku 5.5
-  // on 2026-10-08 (`claude-haiku-5-5` is in the same catalog).
+  // on 2026-10-08 (`claude-haiku-5-5` is in the same catalog). On 2026-12-21
+  // the catalog gained Opus 5.6, Sonnet 5.6 and Fable 5.2; the picker keeps
+  // only the latest of each family and useProjects migrates older pins.
   models: [
-    { value: "claude-opus-5-5", label: "Opus 5.5 (default)" },
-    { value: "claude-sonnet-5-5", label: "Sonnet 5.5" },
-    { value: "claude-fable-5-1", label: "Fable 5.1" },
+    { value: "claude-opus-5-6", label: "Opus 5.6" },
+    { value: "claude-sonnet-5-6", label: "Sonnet 5.6 (default)" },
+    { value: "claude-fable-5-2", label: "Fable 5.2" },
     { value: "claude-haiku-5-5", label: "Haiku 5.5" },
     { value: "", label: "CLI default (no --model flag)" },
   ],
 
-  defaultModel: "claude-opus-5-5",
+  defaultModel: "claude-sonnet-5-6",
 
   buildModelFlag(model) {
     return model ? `--model=${model}` : null;
