@@ -1,4 +1,4 @@
-import type { Terminal as XTerm, ILink, IDisposable } from "@xterm/xterm";
+import type { Terminal as XTerm, ILink, ILinkHandler, IDisposable } from "@xterm/xterm";
 import { open } from "@tauri-apps/plugin-shell";
 
 /**
@@ -153,6 +153,26 @@ function readWrappedLine(
   }
   return { text, startRow };
 }
+
+/**
+ * Handler for OSC 8 hyperlinks, which Claude Code emits for its links. These
+ * never reach the link provider below: xterm handles them itself, and its
+ * default asks `confirm()` then calls `window.open()`, which does nothing in the
+ * Tauri webview. Web links open on a plain click. File links need Ctrl/Cmd and
+ * go through `openPath`, so executables stay blocked.
+ */
+export const oscLinkHandler: ILinkHandler = {
+  allowNonHttpProtocols: true,
+  activate(event, uri) {
+    if (/^https?:\/\//i.test(uri)) {
+      void open(uri).catch((err) => {
+        console.warn("[launcher] terminal link open failed:", uri, err);
+      });
+    } else if (/^file:\/\//i.test(uri) && (event.ctrlKey || event.metaKey)) {
+      openPath(resolvePath("", decodeURIComponent(stripFileScheme(uri))));
+    }
+  },
+};
 
 export function registerTerminalLinks(
   term: XTerm,
