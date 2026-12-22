@@ -127,6 +127,8 @@ export interface GlobalSettings {
   ideRenderer: IdeRenderer;
   /** Set once the v4.8.0 switch of every session to "classic" has run. */
   classicRendererMigrated?: boolean;
+  /** Set once the v4.13.0 reset of Claude projects to Sonnet 5.6 medium has run. */
+  sonnetDefaultMigrated?: boolean;
   /**
    * Use the GPU (WebGL) renderer for IDE-mode terminals. Defaults to false —
    * the DOM renderer. WebGL is faster but its glyph atlas is fragile under
