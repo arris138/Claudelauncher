@@ -1,6 +1,6 @@
 import { load } from "@tauri-apps/plugin-store";
 import type { Project, GlobalSettings, AppData } from "../types";
-import { DEFAULT_AGENT_ID } from "../agents/registry";
+import { DEFAULT_AGENT_ID, getAgent } from "../agents/registry";
 
 const STORE_FILE = "claude-launcher-data.json";
 
@@ -106,12 +106,40 @@ async function migrateToClassicRenderer(
   return { projects: nextProjects, settings: nextSettings };
 }
 
+/**
+ * One-time reset of every Claude project to the default model (Sonnet 5.6) at
+ * the default effort (medium). Model pins and effort overrides are cleared once;
+ * whatever the user picks afterwards is kept.
+ */
+async function migrateToSonnetDefault(
+  store: Awaited<ReturnType<typeof getStore>>,
+  projects: Project[],
+  settings: GlobalSettings
+): Promise<{ projects: Project[]; settings: GlobalSettings }> {
+  if (settings.sonnetDefaultMigrated) return { projects, settings };
+  const { [DEFAULT_AGENT_ID]: _global, ...agentEffort } =
+    settings.agentEffort ?? {};
+  const nextSettings: GlobalSettings = {
+    ...settings,
+    agentEffort,
+    sonnetDefaultMigrated: true,
+  };
+  const nextProjects = projects.map((p) => {
+    if ((p.agentId ?? DEFAULT_AGENT_ID) !== DEFAULT_AGENT_ID) return p;
+    const { effort: _effort, modelContextWindow: _window, ...rest } = p;
+    return { ...rest, model: getAgent(DEFAULT_AGENT_ID).defaultModel };
+  });
+  await store.set("settings", mirrorToLegacy(nextSettings));
+  await store.set("projects", nextProjects);
+  return { projects: nextProjects, settings: nextSettings };
+}
+
 export async function loadAppData(): Promise<AppData> {
   try {
     const store = await getStore();
     const storedProjects = await store.get<Project[]>("projects");
     const storedSettings = await store.get<GlobalSettings>("settings");
-    const { projects, settings } = storedSettings
+    let { projects, settings } = storedSettings
       ? await migrateToClassicRenderer(
           store,
           storedProjects ?? DEFAULT_APP_DATA.projects,
@@ -119,8 +147,17 @@ export async function loadAppData(): Promise<AppData> {
         )
       : {
           projects: storedProjects ?? DEFAULT_APP_DATA.projects,
-          settings: { ...DEFAULT_SETTINGS, classicRendererMigrated: true },
+          settings: {
+            ...DEFAULT_SETTINGS,
+            classicRendererMigrated: true,
+            sonnetDefaultMigrated: true,
+          },
         };
+    ({ projects, settings } = await migrateToSonnetDefault(
+      store,
+      projects,
+      settings
+    ));
     return {
       projects,
       settings: migrateLegacySettings(settings),
