@@ -5,7 +5,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import "@xterm/xterm/css/xterm.css";
-import { registerTerminalLinks } from "./terminalLinks";
+import { oscLinkHandler, registerTerminalLinks } from "./terminalLinks";
 import type { Project, GlobalSettings, Session } from "../../types";
 import { IDE_FONT_SIZE_DEFAULT } from "../../types";
 import { getAgent } from "../../agents/registry";
@@ -375,6 +375,7 @@ export default function Terminal({
         scrollback: 5000,
         theme: THEME,
         allowProposedApi: true,
+        linkHandler: oscLinkHandler,
         ...(osBuild > 0
           ? { windowsPty: { backend: "conpty" as const, buildNumber: osBuild } }
           : {}),
