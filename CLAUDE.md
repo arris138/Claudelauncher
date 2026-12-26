@@ -414,6 +414,9 @@ pnpm tauri signer generate -w ~/.tauri/claude-launcher.key
 export TAURI_SIGNING_PRIVATE_KEY=$(cat ~/.tauri/claude-launcher.key)
 source .env   # .env uses `export`, so the password reaches the build's child process
 
+# Keep the Windows username and home path out of the published exe
+export RUSTFLAGS="--remap-path-prefix=$(cygpath -w ~)=home"
+
 # Build
 pnpm tauri build
 ```

@@ -49,6 +49,7 @@ private key that matches the committed public key.
    ```bash
    export TAURI_SIGNING_PRIVATE_KEY=$(cat ~/.tauri/claude-launcher.key)
    source .env
+   export RUSTFLAGS="--remap-path-prefix=$(cygpath -w ~)=home"
    pnpm tauri build
    ```
 

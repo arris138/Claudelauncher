@@ -76,8 +76,38 @@ export function stripFileScheme(raw: string): string {
 // `open` hands the path to the Windows shell, which RUNS these rather than
 // viewing them. Terminal output is untrusted text, so a printed path must never
 // be one Ctrl+click away from executing.
-const EXECUTABLE_RE =
-  /\.(exe|com|scr|msi|msp|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|lnk|pif|reg|cpl|jar)$/i;
+const EXECUTABLE_RE = new RegExp(
+  "\\.(" +
+    [
+      "exe|com|scr|pif|cpl|msi|msp|mst|msix|msixbundle|appx|appxbundle|appinstaller|application|appref-ms",
+      "bat|cmd|ps1|psm1|psd1|ps1xml|psc1|vbs|vbe|js|jse|wsf|wsh|wsc|sct|hta|sh|bash|py|pyw|pyz|rb|pl|jar|jnlp",
+      "lnk|url|website|scf|library-ms|search-ms|searchconnector-ms|settingcontent-ms|theme|themepack|rdp",
+      "reg|inf|msc|chm|diagcab|xll|vsto|iso|img|vhd|vhdx",
+    ].join("|") +
+    ")$",
+  "i",
+);
+
+/** The server in a `\\\\server\\share` path, or null for a path on a drive. */
+function uncServer(path: string): string | null {
+  const p = path.replace(/\//g, "\\");
+  return p.startsWith("\\\\") ? p.slice(2).split("\\")[0].toLowerCase() : null;
+}
+
+/**
+ * Why a resolved path must not be opened, or null if it is fine.
+ *
+ * Opening a network path makes Windows sign in to that server with the user's
+ * credentials, so printed text must not be able to choose the server. The one
+ * exception is the server the session itself already runs on.
+ */
+export function openRefusal(path: string, cwd: string): string | null {
+  const server = uncServer(path);
+  if (server !== null && server !== uncServer(cwd)) return "a path on another server";
+  // Windows ignores trailing dots and spaces, and `:` starts a stream name.
+  const name = (path.split(/[\\/]/).pop() ?? "").split(":")[0].replace(/[. ]+$/, "");
+  return EXECUTABLE_RE.test(name) ? "an executable" : null;
+}
 
 /**
  * Open a resolved file path through the OS default handler.
@@ -88,9 +118,10 @@ const EXECUTABLE_RE =
  * `.catch(() => {})` hid it: links underlined, Ctrl+click did nothing. Failures
  * are logged now so a scope rejection is visible instead of silent.
  */
-function openPath(path: string): void {
-  if (EXECUTABLE_RE.test(path)) {
-    console.warn("[launcher] refusing to open an executable from a terminal link:", path);
+function openPath(path: string, cwd: string): void {
+  const refusal = openRefusal(path, cwd);
+  if (refusal) {
+    console.warn(`[launcher] refusing to open ${refusal} from a terminal link:`, path);
     return;
   }
   open(path).catch((err) => {
@@ -169,7 +200,7 @@ export const oscLinkHandler: ILinkHandler = {
         console.warn("[launcher] terminal link open failed:", uri, err);
       });
     } else if (/^file:\/\//i.test(uri) && (event.ctrlKey || event.metaKey)) {
-      openPath(resolvePath("", decodeURIComponent(stripFileScheme(uri))));
+      openPath(resolvePath("", decodeURIComponent(stripFileScheme(uri))), "");
     }
   },
 };
@@ -233,7 +264,7 @@ export function registerTerminalLinks(
           // number is parsed off and DROPPED. `foo.cpp:42` opens foo.cpp at
           // the top. Switching this to `code -g` is what would honour it.
           const { path } = splitLineSuffix(linkText);
-          openPath(resolvePath(getCwd(), path));
+          openPath(resolvePath(getCwd(), path), getCwd());
         });
       };
 
@@ -263,7 +294,7 @@ export function registerTerminalLinks(
             return;
           }
           const { path } = splitLineSuffix(target);
-          openPath(resolvePath(getCwd(), path));
+          openPath(resolvePath(getCwd(), path), getCwd());
         });
       }
 
